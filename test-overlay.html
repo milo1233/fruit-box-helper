@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Overlay Coordinate Test</title>
+  <style>
+    body { font-family: monospace; background: #f0f0f0; padding: 20px; }
+    h2 { margin-top: 0; }
+    #test-results { white-space: pre-wrap; background: #fff; padding: 10px; border: 1px solid #ccc; margin-top: 10px; }
+    .pass { color: green; }
+    .fail { color: red; }
+    button { margin: 5px; padding: 8px 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h2>FBH Overlay Coordinate Test</h2>
+  <p>이 페이지는 실제 게임 페이지의 콘솔에서 실행해야 합니다.</p>
+  <p>게임 페이지(fruit_box)에서 F12 → Console에 아래 코드를 붙여넣으세요:</p>
+  <pre id="test-code" style="background:#222;color:#0f0;padding:15px;overflow-x:auto;">
+(function() {
+  const root = window.exportRoot;
+  if (!root || !root.mm) { console.log('❌ Game not started'); return; }
+
+  const mm = root.mm;
+  let mg = mm.mg;
+  if (!mg) {
+    for (let i = 0; i < mm.numChildren; i++) {
+      if (mm.children[i].name === 'mg') { mg = mm.children[i]; break; }
+    }
+  }
+  if (!mg || mg.numChildren < 170) { console.log('❌ mg not found'); return; }
+
+  const stageScale = window.stage.scaleX || 2;
+  const canvas = document.getElementById('canvas');
+  const canvasRect = canvas.getBoundingClientRect();
+  const scaleX = canvasRect.width / canvas.width;
+  const scaleY = canvasRect.height / canvas.height;
+
+  const cell0 = mg.children[0];
+  const cell1 = mg.children[1];
+  const cell17 = mg.children[17];
+
+  // Walk parent chain for global position
+  let gx = cell0.x, gy = cell0.y;
+  let p = mg;
+  while (p && p !== window.stage) {
+    gx += p.x || 0; gy += p.y || 0;
+    p = p.parent;
+  }
+
+  const originX = gx * stageScale;
+  const originY = gy * stageScale;
+  const cellW = (cell1.x - cell0.x) * stageScale;
+  const cellH = (cell17.y - cell0.y) * stageScale;
+
+  console.log('=== Grid Detect Test ===');
+  console.log('Stage scale:', stageScale);
+  console.log('Cell0 local:', cell0.x, cell0.y);
+  console.log('Global (stage):', gx, gy);
+  console.log('Origin (canvas px):', originX, originY);
+  console.log('Cell size (canvas px):', cellW, 'x', cellH);
+  console.log('Origin (display px):', originX * scaleX, originY * scaleY);
+  console.log('Cell size (display px):', cellW * scaleX, 'x', cellH * scaleY);
+
+  // Verify: check pixel at predicted cell center
+  const ctx = canvas.getContext('2d');
+  const testCells = [[0,0],[0,8],[4,4],[9,16]];
+  console.log('\\n=== Cell Position Verify ===');
+  testCells.forEach(([r,c]) => {
+    const idx = r * 17 + c;
+    const cell = mg.children[idx];
+    const cx = Math.floor(originX + c * cellW + cellW / 2);
+    const cy = Math.floor(originY + r * cellH + cellH / 2);
+    const imgData = ctx.getImageData(cx, cy, 1, 1).data;
+    const isApple = imgData[0] > 150 && imgData[0] > imgData[1] * 1.2;
+    console.log(`Cell(${r},${c}) nu=${cell.nu} dropped=${cell.flDroped} pixel@(${cx},${cy})=[${imgData[0]},${imgData[1]},${imgData[2]}] ${isApple ? '✅ apple' : '⚠️ not apple'}`);
+  });
+
+  // Read first row values
+  const row0 = [];
+  for (let c = 0; c < 17; c++) row0.push(mg.children[c].nu);
+  console.log('\\nRow 0:', row0.join(' '));
+
+  // Test overlay position: create temporary markers
+  console.log('\\n=== Drawing test markers on overlay ===');
+  const overlay = document.getElementById('fbh-overlay');
+  if (overlay) {
+    // Draw red dots at each cell's predicted display position
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 17; c++) {
+        const dot = document.createElement('div');
+        const dx = (originX + c * cellW) * scaleX;
+        const dy = (originY + r * cellH) * scaleY;
+        dot.style.cssText = `position:absolute;left:${dx}px;top:${dy}px;width:4px;height:4px;background:red;border-radius:50%;pointer-events:none;z-index:9999;`;
+        dot.className = 'fbh-test-dot';
+        overlay.appendChild(dot);
+      }
+    }
+    console.log('✅ 170 red dots drawn at predicted cell positions');
+    console.log('If dots align with apple top-left corners → coordinates are correct');
+    console.log('Run: document.querySelectorAll(".fbh-test-dot").forEach(d=>d.remove()) to clean up');
+  } else {
+    console.log('⚠️ No #fbh-overlay found. Extension may not be loaded.');
+  }
+})();
+  </pre>
+
+  <h3>테스트 항목</h3>
+  <ul>
+    <li><strong>Grid Detect</strong>: origin, cellSize가 올바른 canvas/display 좌표인지</li>
+    <li><strong>Cell Position Verify</strong>: 예측된 셀 중심 좌표에서 사과 색상 픽셀이 나오는지</li>
+    <li><strong>Overlay Markers</strong>: 빨간 점이 각 사과의 좌상단에 정렬되는지 시각 확인</li>
+  </ul>
+
+  <h3>오버레이 사라짐 테스트</h3>
+  <ol>
+    <li>게임 시작 후 오버레이가 나타나는지 확인</li>
+    <li>사과를 드래그하여 제거 → 오버레이가 업데이트되는지 (사라지지 않아야 함)</li>
+    <li>여러 번 드래그 → 매번 오버레이 갱신 확인</li>
+    <li>콘솔에서 <code>[FBH] Game not ready</code> 로그가 뜨지 않아야 함</li>
+  </ol>
+</body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Fruit Box Helper",
+  "version": "1.0",
+  "description": "Visual aid for the Fruit Box apple game - suggests rectangles that sum to 10",
+  "permissions": ["activeTab"],
+  "content_scripts": [
+    {
+      "matches": ["*://www.gamesaien.com/game/fruit_box*"],
+      "js": [
+        "src/utils.js",
+        "src/capture.js",
+        "src/grid-detect.js",
+        "src/digit-recognize.js",
+        "src/solver.js",
+        "src/overlay.js",
+        "src/content.js"
+      ],
+      "css": ["styles.css"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icons/icon48.png"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["templates/*.png"],
+      "matches": ["*://www.gamesaien.com/*"]
+    }
+  ]
+}

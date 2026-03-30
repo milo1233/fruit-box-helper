@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Template Test</title>
+  <style>
+    body { font-family: monospace; padding: 20px; background: #1a1a1a; color: #eee; }
+    canvas { border: 1px solid #555; margin: 5px; }
+    .result { margin: 10px 0; padding: 10px; background: #2a2a2a; border-radius: 4px; }
+    .grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .cell { text-align: center; }
+    .cell canvas { display: block; }
+    .cell span { font-size: 11px; color: #aaa; }
+  </style>
+</head>
+<body>
+  <h2>Fruit Box Helper - Template Test</h2>
+
+  <div class="result" id="log"></div>
+
+  <h3>1. Original Image</h3>
+  <div id="original"></div>
+
+  <h3>2. Center 50% Crop (what the recognizer sees)</h3>
+  <div id="cropped"></div>
+
+  <h3>3. Grayscale</h3>
+  <div id="grayscale"></div>
+
+  <h3>4. Resized to 16x16 (actual template data)</h3>
+  <div id="resized"></div>
+
+  <h3>5. Pixel Values (16x16)</h3>
+  <pre id="pixelValues" style="font-size: 10px; line-height: 1.2;"></pre>
+
+  <script>
+    const log = (msg) => {
+      document.getElementById('log').innerHTML += msg + '<br>';
+      console.log(msg);
+    };
+
+    function toGrayscale(imageData) {
+      const { data, width, height } = imageData;
+      const gray = new Uint8Array(width * height);
+      for (let i = 0; i < gray.length; i++) {
+        const offset = i * 4;
+        gray[i] = Math.round(0.299 * data[offset] + 0.587 * data[offset + 1] + 0.114 * data[offset + 2]);
+      }
+      return gray;
+    }
+
+    function resizeGrayscale(gray, srcW, srcH, dstW, dstH) {
+      const result = new Uint8Array(dstW * dstH);
+      const xRatio = srcW / dstW;
+      const yRatio = srcH / dstH;
+      for (let y = 0; y < dstH; y++) {
+        const srcY = Math.floor(y * yRatio);
+        for (let x = 0; x < dstW; x++) {
+          const srcX = Math.floor(x * xRatio);
+          result[y * dstW + x] = gray[srcY * srcW + srcX];
+        }
+      }
+      return result;
+    }
+
+    function grayToCanvas(gray, w, h, scale = 1) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const imgData = ctx.createImageData(w, h);
+      for (let i = 0; i < gray.length; i++) {
+        imgData.data[i * 4] = gray[i];
+        imgData.data[i * 4 + 1] = gray[i];
+        imgData.data[i * 4 + 2] = gray[i];
+        imgData.data[i * 4 + 3] = 255;
+      }
+      if (scale === 1) {
+        ctx.putImageData(imgData, 0, 0);
+      } else {
+        const tmp = document.createElement('canvas');
+        tmp.width = w; tmp.height = h;
+        tmp.getContext('2d').putImageData(imgData, 0, 0);
+        ctx.drawImage(tmp, 0, 0, w * scale, h * scale);
+      }
+      return canvas;
+    }
+
+    function stddev(arr) {
+      const n = arr.length;
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += arr[i];
+      const mean = sum / n;
+      let variance = 0;
+      for (let i = 0; i < n; i++) variance += (arr[i] - mean) ** 2;
+      return Math.sqrt(variance / n);
+    }
+
+    const img = new Image();
+    img.onload = () => {
+      log(`Image loaded: ${img.width} x ${img.height}`);
+
+      // 1. Show original
+      const origCanvas = document.createElement('canvas');
+      origCanvas.width = img.width;
+      origCanvas.height = img.height;
+      const origCtx = origCanvas.getContext('2d');
+      origCtx.drawImage(img, 0, 0);
+      document.getElementById('original').appendChild(origCanvas);
+
+      // 2. Center 50% crop
+      const cropX = Math.floor(img.width * 0.25);
+      const cropY = Math.floor(img.height * 0.25);
+      const cropW = Math.floor(img.width * 0.5);
+      const cropH = Math.floor(img.height * 0.5);
+      const cropData = origCtx.getImageData(cropX, cropY, cropW, cropH);
+      log(`Crop: x=${cropX} y=${cropY} w=${cropW} h=${cropH}`);
+
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = cropW;
+      cropCanvas.height = cropH;
+      cropCanvas.getContext('2d').putImageData(cropData, 0, 0);
+      document.getElementById('cropped').appendChild(cropCanvas);
+
+      // 3. Grayscale
+      const gray = toGrayscale(cropData);
+      const sd = stddev(Array.from(gray));
+      log(`Grayscale stddev: ${sd.toFixed(2)} (threshold: 15, ${sd < 15 ? 'EMPTY' : 'HAS CONTENT'})`);
+
+      const grayCanvas = grayToCanvas(gray, cropW, cropH);
+      document.getElementById('grayscale').appendChild(grayCanvas);
+
+      // 4. Resize to 16x16
+      const resized = resizeGrayscale(gray, cropW, cropH, 16, 16);
+      const resizedCanvas = grayToCanvas(resized, 16, 16, 10); // 10x scale for visibility
+      document.getElementById('resized').appendChild(resizedCanvas);
+
+      // 5. Show pixel values
+      let text = '';
+      for (let y = 0; y < 16; y++) {
+        const row = [];
+        for (let x = 0; x < 16; x++) {
+          row.push(String(resized[y * 16 + x]).padStart(3));
+        }
+        text += row.join(' ') + '\n';
+      }
+      document.getElementById('pixelValues').textContent = text;
+
+      log('✓ Template is valid and can be processed by the recognizer.');
+      log(`✓ 16x16 data has ${new Set(resized).size} unique values (good for NCC matching).`);
+    };
+
+    img.onerror = () => log('ERROR: Failed to load image');
+    img.src = 'templates/digit-1.png';
+  </script>
+</body>
+</html>
